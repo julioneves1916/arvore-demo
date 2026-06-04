@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Árvore de Disputas — demo (dados fictícios)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Inter:wght@200;300;400;500&display=swap" rel="stylesheet" />
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<style>
+  :root{
+    --ink:#121211; --panel:#1f201d; --cream:#F4F2ED; --muted:rgba(244,242,237,.45);
+    --nos:#B59A63; --adv:#B0705E; --neu:#8C8F86; --dec:#EDE7D6;
+    --forest:#6E8B7E; --gold:#B59A63; --verm:#C06A5A;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{font-family:'Inter',sans-serif;font-weight:300;color:var(--cream);
+    background:radial-gradient(1200px 800px at 70% 16%, #20211e 0%, var(--ink) 60%, #0d0d0c 100%);
+    overflow:hidden;display:flex;height:100vh;-webkit-font-smoothing:antialiased}
+
+  /* Rail */
+  .rail{width:280px;flex:none;height:100%;display:flex;flex-direction:column;
+    background:linear-gradient(180deg, rgba(27,27,26,.9), rgba(18,18,17,.92));
+    border-right:1px solid rgba(181,154,99,.14);backdrop-filter:blur(4px)}
+  .rail-top{padding:1.8rem 1.6rem 1rem}
+  .mark{font-size:.56rem;letter-spacing:.34em;text-transform:uppercase;color:var(--gold);margin-bottom:.5rem}
+  .rail-top h1{font-family:'Cormorant Garamond',serif;font-weight:600;font-size:1.55rem;line-height:1.05}
+  .rail-top .tag{font-size:.62rem;color:var(--muted);margin-top:.3rem}
+  .search{margin:1rem 1.2rem .4rem;display:flex;align-items:center;gap:.55rem;
+    background:rgba(244,242,237,.05);border:1px solid rgba(244,242,237,.1);padding:.5rem .7rem;border-radius:3px}
+  .search input{border:none;outline:none;background:transparent;color:var(--cream);font-family:inherit;font-size:.8rem;width:100%}
+  .search svg{opacity:.4;flex:none}
+  .clients{flex:1;overflow-y:auto;padding:.4rem .7rem 2rem}
+  .clients::-webkit-scrollbar{width:7px}.clients::-webkit-scrollbar-thumb{background:rgba(181,154,99,.25);border-radius:4px}
+  .cli{padding:.6rem .9rem;cursor:pointer;border-left:2px solid transparent;border-radius:0 3px 3px 0;
+    transition:background .3s, border-color .3s, color .3s;color:rgba(244,242,237,.74);position:relative}
+  .cli:hover{background:rgba(255,255,255,.035);color:var(--cream)}
+  .cli.active{background:rgba(181,154,99,.1);border-left-color:var(--gold);color:var(--cream)}
+  .cli .nm{font-size:.84rem;font-family:'Cormorant Garamond',serif;font-weight:500}
+  .cli .ct{font-size:.58rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-top:.1rem}
+  .cli .spark{position:absolute;right:.7rem;top:50%;transform:translateY(-50%);display:flex;gap:3px}
+  .spark i{width:5px;height:5px;border-radius:50%;display:inline-block;opacity:.85}
+
+  /* Palco */
+  .stage{flex:1;position:relative;min-width:0;display:flex;flex-direction:column}
+  .topbar{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;padding:1.3rem 2rem .8rem;
+    border-bottom:1px solid rgba(181,154,99,.1)}
+  .crumb h2{font-family:'Cormorant Garamond',serif;font-weight:600;font-size:1.7rem;line-height:1}
+  .crumb .sub{font-size:.72rem;color:var(--muted);margin-top:.25rem}
+  .tools{display:flex;align-items:center;gap:.6rem}
+  .btn{font-size:.62rem;letter-spacing:.14em;text-transform:uppercase;color:var(--cream);cursor:pointer;
+    background:rgba(244,242,237,.05);border:1px solid rgba(181,154,99,.28);padding:.5rem .8rem;border-radius:3px;
+    transition:.25s;font-family:inherit}
+  .btn:hover{background:var(--gold);color:var(--ink);border-color:var(--gold)}
+  .btn.ghost:hover{background:rgba(181,154,99,.18);color:var(--cream)}
+
+  /* Fotografia de auditoria */
+  .audit{display:flex;gap:1.5rem;padding:.7rem 2rem .2rem;flex-wrap:wrap;align-items:flex-end}
+  .stat{display:flex;flex-direction:column;gap:.1rem}
+  .stat .v{font-family:'Cormorant Garamond',serif;font-size:1.4rem;font-weight:600;color:var(--dec)}
+  .stat .v.warn{color:var(--adv)} .stat .v.good{color:var(--forest)}
+  .stat .k{font-size:.54rem;letter-spacing:.15em;text-transform:uppercase;color:var(--muted)}
+  .riskbar{display:flex;height:7px;width:150px;border-radius:4px;overflow:hidden;margin-top:.35rem;border:1px solid rgba(244,242,237,.1)}
+  .riskbar i{height:100%}
+  .fresh{font-size:.56rem;letter-spacing:.06em;color:var(--muted);align-self:flex-end;margin-left:auto}
+
+  .canvas-wrap{flex:1;position:relative;overflow:hidden}
+  svg#tree{width:100%;height:100%;cursor:grab}
+  svg#tree:active{cursor:grabbing}
+  .lane-base{stroke:rgba(244,242,237,.06);stroke-width:1}
+  .lane-label{fill:rgba(244,242,237,.5);font-size:10px;letter-spacing:.12em;text-transform:uppercase}
+  .lane-link{fill:var(--gold);font-size:9.5px;letter-spacing:.08em;cursor:pointer;opacity:.8}
+  .lane-link:hover{opacity:1;text-decoration:underline}
+  .caso-title{fill:var(--cream);font-family:'Cormorant Garamond';font-weight:600;font-size:18px}
+  .caso-meta{font-size:10.5px;letter-spacing:.03em}
+  .link{fill:none;stroke-linecap:round}
+  .node{cursor:pointer}
+  .pop{transform-box:fill-box;transform-origin:center}
+  .pop.enter{animation:pop .55s cubic-bezier(.22,1,.36,1) both}
+  @keyframes pop{0%{transform:scale(0);opacity:0}60%{transform:scale(1.16)}100%{transform:scale(1);opacity:1}}
+  .node-label{fill:rgba(244,242,237,.82);font-size:10px;font-weight:300;pointer-events:none}
+  .node-date{fill:var(--muted);font-size:8.5px;pointer-events:none}
+  .halo{opacity:0;transition:opacity .4s}
+  .node:hover .halo{opacity:.5}
+  .pulse-ring{transform-box:fill-box;transform-origin:center;animation:pulse 2.6s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:0;transform:scale(.75)}50%{opacity:.55;transform:scale(1.3)}}
+  .plus{cursor:pointer}
+  .plus circle{fill:rgba(181,154,99,.08);stroke:var(--gold);stroke-width:1.4;transition:.25s}
+  .plus:hover circle{fill:var(--gold)}
+  .plus text{fill:var(--gold);font-size:15px;text-anchor:middle;pointer-events:none;transition:.25s}
+  .plus:hover text{fill:var(--ink)}
+
+  .chip{font-size:9px;letter-spacing:.05em;text-transform:uppercase}
+
+  /* Dossiê */
+  .soul{position:absolute;top:0;right:0;height:100%;width:380px;max-width:88%;
+    background:linear-gradient(180deg, rgba(31,32,29,.97), rgba(21,21,20,.98));
+    border-left:1px solid rgba(181,154,99,.3);box-shadow:-30px 0 60px rgba(0,0,0,.45);
+    transform:translateX(102%);transition:transform .6s cubic-bezier(.22,1,.36,1);
+    padding:1.7rem 1.6rem;overflow-y:auto;backdrop-filter:blur(8px);z-index:6}
+  .soul.open{transform:translateX(0)}
+  .soul .close{position:absolute;top:1rem;right:1.2rem;cursor:pointer;color:var(--muted);font-size:1.2rem}
+  .soul .kind{font-size:.6rem;letter-spacing:.2em;text-transform:uppercase}
+  .soul h3{font-family:'Cormorant Garamond',serif;font-weight:600;font-size:1.5rem;margin:.3rem 0 .15rem;line-height:1.1}
+  .soul .date{font-size:.72rem;color:var(--muted)}
+  .soul .rule{height:1px;background:linear-gradient(90deg,var(--gold),transparent);margin:1rem 0}
+  .soul .lbl{font-size:.56rem;letter-spacing:.18em;text-transform:uppercase;color:var(--gold);margin:1.1rem 0 .3rem}
+  .soul p{font-size:.86rem;line-height:1.6;color:rgba(244,242,237,.82)}
+  .soul .atk{font-size:.82rem;line-height:1.55;color:rgba(244,242,237,.7);border-left:2px solid rgba(176,112,94,.7);
+    padding:.5rem .8rem;background:rgba(176,112,94,.08)}
+  .soul .doc{display:inline-flex;align-items:center;gap:.5rem;margin-top:1.2rem;text-decoration:none;color:var(--gold);
+    background:transparent;border:1px solid rgba(181,154,99,.5);font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;
+    padding:.6rem .9rem;border-radius:3px;transition:.25s}
+  .soul .doc:hover{background:rgba(181,154,99,.16)}
+
+  .hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:.6rem;color:var(--muted);pointer-events:none;text-align:center}
+  .hint .big{font-family:'Cormorant Garamond',serif;font-size:1.6rem;color:rgba(244,242,237,.6)}
+  .legend{position:absolute;left:1.3rem;bottom:1rem;display:flex;gap:.9rem;font-size:.58rem;color:var(--muted);
+    background:rgba(18,18,17,.55);padding:.5rem .8rem;border-radius:4px;border:1px solid rgba(244,242,237,.07)}
+  .legend span{display:flex;align-items:center;gap:.35rem}
+  .legend i{width:9px;height:9px;border-radius:50%;display:inline-block}
+  .legend i.ring{background:transparent;border:2px solid var(--dec);width:10px;height:10px}
+</style>
+</head>
+<body>
+  <aside class="rail">
+    <div class="rail-top">
+      <div class="mark">Boutique de Contencioso</div>
+      <h1>Árvore de Disputas</h1>
+      <div class="tag">Carteira · ancoragem alfabética</div>
+    </div>
+    <div class="search">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      <input id="q" placeholder="Buscar cliente…" autocomplete="off"/>
+    </div>
+    <div class="clients" id="clients"></div>
+  </aside>
+
+  <main class="stage">
+    <div class="topbar">
+      <div class="crumb">
+        <h2 id="cli-nome">Selecione um cliente</h2>
+        <div class="sub" id="cli-sub">A árvore mergulha do cliente para o caso, e você abre cada afluente no "+".</div>
+      </div>
+      <div class="tools">
+        <button class="btn ghost" id="collapse">Recolher</button>
+        <button class="btn" id="expand">Expandir tudo</button>
+      </div>
+    </div>
+    <div class="audit" id="audit"></div>
+
+    <div class="canvas-wrap">
+      <svg id="tree"></svg>
+      <div class="hint" id="hint">
+        <div class="big">O rio da disputa</div>
+        <div>Escolha um cliente — Aurora já está aberto. Clique no "+" para abrir cada afluente.</div>
+      </div>
+      <div class="legend">
+        <span><i style="background:#B59A63"></i>Nós</span>
+        <span><i style="background:#B0705E"></i>Adversário</span>
+        <span><i style="background:#8C8F86"></i>Neutro / MP</span>
+        <span><i class="ring"></i>Decisão</span>
+        <span><i style="background:#C06A5A"></i>Prazo vivo</span>
+      </div>
+    </div>
+
+    <div class="soul" id="soul"><div class="close" id="soulClose">✕</div><div id="soulBody"></div></div>
+  </main>
+
+<script>
+// ───────── paleta por AUTORIA (quem fala) ; forma por NATUREZA (o quê) ─────────
+const AUT={nos:'#B59A63',adversario:'#B0705E',neutro:'#8C8F86',decisao:'#EDE7D6'};
+const NATR={peca:9,decisao:10,sentenca:14,acordao:14};
+const N=(id,col,autoria,nat,titulo,data,resumo,extra={})=>({id,col,autoria,nat,titulo,data,resumo,...extra});
+const CLASSE_COR={'Provável':'#B0705E','Possível':'#B59A63','Remoto':'#6E8B7E'};
+const TEND={piorou:'↑',melhorou:'↓','estável':'→'}, TEND_COR={piorou:'#C06A5A',melhorou:'#6E8B7E','estável':'rgba(244,242,237,.45)'};
+
+const FORD={nome:'Aurora Indústria de Bens de Consumo S.A.',exposicao:'R$ 41,7 mi',provavel:'R$ 12,8 mi',liquida:'R$ 11,1 mi',liquidaPolo:'passivo',travado:'R$ 18,4 mi',nDisputas:20,nCasos:12,revisao:'06/2026',risco:{baixo:11,medio:6,alto:3},
+  casos:[
+    {id:'ford-cs',nome:'CS Aurora v. Prefeitura de SP',fase:'Cumprimento de sentença',valor:'R$ 4,2 mi',
+     prov:{classe:'Remoto',valor:'R$ 0,4 mi',polo:'Passivo'},aval:{data:'05/2025',tend:'melhorou'},travado:'Depósito R$ 1,1 mi',
+     lanes:[
+      {tipo:'origem',label:'01 · Origem — TJSP, 14ª Vara da Fazenda',cnj:'0012952-41.2026.8.26.0053',tribunal:'TJSP (e-SAJ)',nodes:[
+        N('n1',0,'nos','peca','Petição inicial','12/03/2022','Ação anulatória de débito de ISS ajuizada pela Aurora contra o Município.'),
+        N('n2',1,'decisao','decisao','Decisão — tutela indeferida','28/04/2022','Indeferida a tutela de urgência; juízo entende ausente o perigo.'),
+        N('n3',3,'decisao','sentenca','Sentença de procedência','15/08/2024','Procedente: declarada a inexigibilidade do crédito e o Município condenado em honorários.'),
+        N('n5',6,'decisao','peca','Cumprimento — intimação','01/06/2026','Ato ordinatório intima a exequente em 15 dias úteis.',{prazo:true})]},
+      {tipo:'agravo',label:'Agravo de Instrumento — 18ª Câmara de Dir. Público',cnj:'2099887-12.2022.8.26.0000',tribunal:'TJSP 2º grau',from:'n2',nodes:[
+        N('a1',2,'nos','peca','Agravo de Instrumento','10/05/2022','Aurora agrava da decisão que indeferiu a tutela.',{ataca:'Decisão de 28/04/2022 — indeferimento da tutela.'}),
+        N('a2',3,'decisao','acordao','Acórdão — provido','30/06/2022','Câmara dá provimento; suspensa a exigibilidade até a sentença.')]},
+      {tipo:'apelacao',label:'Apelação — 15ª Câmara de Dir. Público',cnj:'1012952-41.2024.8.26.0053',tribunal:'TJSP 2º grau',from:'n3',nodes:[
+        N('p1',4,'adversario','peca','Apelação do Município','20/09/2024','O Município apela da sentença de procedência.',{ataca:'Sentença de 15/08/2024 — procedência da anulatória.'}),
+        N('p2',5,'decisao','acordao','Acórdão — negado provimento','19/05/2025','Mantida a sentença; honorários majorados.')]}
+     ]},
+    {id:'ford-stj',nome:'Multa administrativa — recurso ao STJ',fase:'Recurso — STJ',valor:'R$ 9,8 mi',
+     prov:{classe:'Provável',valor:'R$ 7,2 mi',polo:'Passivo'},aval:{data:'06/2026',tend:'piorou'},travado:'Seguro-garantia R$ 9,8 mi',
+     lanes:[
+      {tipo:'origem',label:'01 · Execução de multa — TJSP',cnj:'1029269-10.2020.8.26.0053',tribunal:'TJSP',nodes:[
+        N('s1',0,'decisao','sentenca','Sentença','11/02/2023','Multa administrativa do autarquia de consumo mantida em 1º grau.'),
+        N('s2',1,'decisao','acordao','Acórdão','08/10/2023','TJSP nega provimento à apelação da Aurora.')]},
+      {tipo:'apelacao',label:'AREsp — STJ (Rel. Min. (relator))',cnj:'AREsp 2.481.xxx/SP',tribunal:'STJ',from:'s2',nodes:[
+        N('e1',2,'nos','peca','Agravo em REsp','05/12/2023','Aurora interpõe AREsp.',{ataca:'Acórdão de 08/10/2023.'}),
+        N('e2',4,'decisao','decisao','Decisão — não conhecido','01/06/2026','Monocrática NÃO CONHECE do AREsp (Súmula 7). Avaliar agravo interno em 15 dias úteis.',{prazo:true})]}
+     ]}
+  ]};
+
+const MAGALU={nome:'Varejo Lumina S.A.',exposicao:'R$ 18,3 mi',provavel:'R$ 4,1 mi',liquida:'R$ 0,9 mi',liquidaPolo:'ativo',travado:'R$ 2,2 mi',nDisputas:14,nCasos:5,revisao:'05/2026',risco:{baixo:9,medio:4,alto:1},
+  casos:[
+    {id:'mag',nome:'Andorinha — Disputa de Duplicatas',fase:'Recurso — STJ',valor:'R$ 6,1 mi',
+     prov:{classe:'Possível',valor:'R$ 3,0 mi',polo:'Ativo'},aval:{data:'05/2026',tend:'estável'},travado:'—',
+     lanes:[
+      {tipo:'origem',label:'01 · Origem — TJRS',cnj:'5223920-84.2024.8.21.7000',tribunal:'TJRS (eproc)',nodes:[
+        N('m1',0,'nos','peca','Petição inicial','03/2024','Ação declaratória sobre duplicatas sem causa.'),
+        N('m2',2,'decisao','sentenca','Sentença','11/2025','Procedência parcial em favor da Lumina.')]},
+      {tipo:'apelacao',label:'AI contra inadmissão do REsp — STJ',cnj:'AREsp xxx/RS',tribunal:'STJ',from:'m2',nodes:[
+        N('mr1',3,'nos','peca','Agravo — inadmissão do REsp','19/05/2026','Agravo contra a denegação de seguimento ao REsp.',{ataca:'Decisão que denegou o REsp.',prazo:true})]}
+     ]}
+  ]};
+
+const RENZO={nome:'Helena Marques de Andrade',exposicao:'R$ 2,7 mi',provavel:'R$ 0,4 mi',liquida:'R$ 0,4 mi',liquidaPolo:'passivo',travado:'R$ 0,3 mi',nDisputas:14,nCasos:1,revisao:'2024',risco:{baixo:10,medio:3,alto:1},
+  casos:[
+    {id:'ren',nome:'Inventário e desdobramentos',fase:'Conhecimento',valor:'R$ 2,7 mi',
+     prov:{classe:'Remoto',valor:'R$ 0,2 mi',polo:'Passivo'},aval:{data:'2024',tend:'estável'},travado:'Depósito R$ 0,3 mi',
+     lanes:[
+      {tipo:'origem',label:'01 · Inventário — TJSP',cnj:'1xxxxxx-xx.2019.8.26.0100',tribunal:'TJSP',nodes:[
+        N('r1',0,'nos','peca','Abertura do inventário','2019','Nomeação de inventariante.'),
+        N('rmp',1,'neutro','peca','Parecer do Ministério Público','2023','MP intervém (interesse de incapaz) e opina pela partilha.'),
+        N('r2',2,'decisao','decisao','Decisão de partilha','2024','Decisão sobre o esboço de partilha.')]},
+      {tipo:'agravo',label:'Agravo — sobrepartilha',cnj:'2xxxxxx-xx.2024.8.26.0000',tribunal:'TJSP 2º grau',from:'r2',nodes:[
+        N('rg1',3,'nos','peca','Agravo','2024','Discussão sobre bem sonegado.',{ataca:'Decisão de partilha (2024).'})]}
+     ]}
+  ]};
+
+const CARTEIRA={'Aurora Indústria de Bens de Consumo S.A.':FORD,'Varejo Lumina S.A.':MAGALU,'Helena Marques de Andrade':RENZO};
+const NOMES=['Aurora Indústria de Bens de Consumo S.A.','Banco Meridiano S.A.','Comercial Atlântico Ltda.','Construtora Vega Ltda.','Distribuidora Norte-Sul Ltda.','Editora Farol S.A.','Energia Pampa Ltda.','Fertilizantes do Cerrado S.A.','Grupo Náutilo Participações','Helena Marques de Andrade','Hotelaria Aurora Ltda.','Indústrias Lumen Ltda.','Joalheria Império Ltda.','Logística Andorinha Ltda.','Mercantil Bandeirante S.A.','Nova Era Agronegócios Ltda.','Óptica Cristal Ltda.','Participações Zênite Ltda.','Química Vertentes S.A.','Ricardo Tavares Bauab','Sementes Boa Safra Ltda.','Transportes Litoral Ltda.','União Têxtil Ltda.','Varejo Lumina S.A.','Vinícola Serra Azul Ltda.','Zênite Telecom S.A.','Ômega Seguros S.A.'].sort((a,b)=>a.localeCompare(b,'pt'));
+
+// ───────── layout + estado ─────────
+const COLW=165, LANEH=92, PADX=86, BLOCK_GAP=58, HEADERH=46;
+let current=null, selectedNode=null;
+const svg=d3.select('#tree'), root=svg.append('g');
+const zoom=d3.zoom().scaleExtent([.4,2.2]).on('zoom',e=>root.attr('transform',e.transform));
+svg.call(zoom);
+// estado de abertura por caso: caso.open = Set(laneIndex); caso._just = lane recém-aberta
+function ensureState(c){c.casos.forEach(k=>{if(!k.open)k.open=new Set();});}
+
+function renderRail(filter=''){
+  const box=document.getElementById('clients');box.innerHTML='';
+  NOMES.filter(n=>n.toLowerCase().includes(filter.toLowerCase())).forEach(nome=>{
+    const c=CARTEIRA[nome];const el=document.createElement('div');
+    el.className='cli'+(current&&current.nome===nome?' active':'');
+    const ct=c?`${c.nCasos} casos · ${c.nDisputas} disputas`:'em curadoria · Fase 2';
+    let spark='';
+    if(c)spark=`<span class="spark"><i style="background:#6E8B7E"></i><i style="background:#B59A63;opacity:${c.risco.medio?'.9':'.2'}"></i><i style="background:#C06A5A;opacity:${c.risco.alto?'.95':'.18'}"></i></span>`;
+    el.innerHTML=`<div class="nm">${nome}</div><div class="ct">${ct}</div>${spark}`;
+    el.onclick=()=>selectCliente(nome);box.appendChild(el);
+  });
+}
+function selectCliente(nome){
+  current=CARTEIRA[nome]||{nome,placeholder:true,casos:[]};
+  if(!current.placeholder)ensureState(current);
+  document.getElementById('hint').style.display='none';
+  document.getElementById('cli-nome').textContent=nome;
+  document.getElementById('cli-sub').textContent=current.placeholder?'Cliente ainda não detalhado neste protótipo.':`${current.nCasos} casos · ${current.nDisputas} disputas`;
+  renderAudit();renderRail(document.getElementById('q').value);drawTree();closeSoul();
+}
+function renderAudit(){
+  const a=document.getElementById('audit');
+  if(!current||current.placeholder){a.innerHTML='';return;}
+  const t=current.risco.baixo+current.risco.medio+current.risco.alto;
+  const seg=(k,col)=>`<i style="width:${100*current.risco[k]/t}%;background:${col}"></i>`;
+  a.innerHTML=`
+    <div class="stat"><span class="v">${current.exposicao}</span><span class="k">Exposição agregada</span></div>
+    <div class="stat"><span class="v warn">${current.provavel}</span><span class="k">Provisão (provável)</span></div>
+    <div class="stat"><span class="v ${current.liquidaPolo==='ativo'?'good':'warn'}">${current.liquida} ${current.liquidaPolo}</span><span class="k">Posição líquida</span></div>
+    <div class="stat"><span class="v">${current.travado}</span><span class="k">Capital travado</span></div>
+    <div class="stat"><span class="k">Risco da carteira</span><div class="riskbar">${seg('baixo','#6E8B7E')}${seg('medio','#B59A63')}${seg('alto','#C06A5A')}</div></div>
+    <div class="fresh">carteira revista em ${current.revisao}</div>`;
+}
+function nodeById(caso,id){for(let li=0;li<caso.lanes.length;li++)for(const n of caso.lanes[li].nodes)if(n.id===id)return{n,lane:li};}
+
+function drawTree(){
+  root.selectAll('*').remove();
+  if(!current||!current.casos.length){
+    root.append('text').attr('x',PADX).attr('y',120).attr('fill','rgba(244,242,237,.4)').style('font-family','Cormorant Garamond').style('font-size','22px').text('Sem detalhamento neste protótipo.');return;
+  }
+  let y=54;
+  current.casos.forEach(caso=>{y=drawCaso(caso,y)+BLOCK_GAP;});
+  const bb=root.node().getBBox(),W=svg.node().clientWidth,H=svg.node().clientHeight;
+  const s=Math.min(1,(W-90)/Math.max(bb.width,1),(H-40)/Math.max(bb.height,1));
+  svg.transition().duration(650).call(zoom.transform,d3.zoomIdentity.translate(40-bb.x*s,20-bb.y*s).scale(s));
+}
+
+function drawCaso(caso,y0){
+  const g=root.append('g').attr('transform',`translate(0,${y0})`);
+  const X=c=>PADX+c*COLW, Y=i=>HEADERH+i*LANEH;
+  const openLanes=[0,...[...caso.open].sort((a,b)=>a-b)];
+  const maxLane=Math.max(0,...openLanes);
+
+  // ── cabeçalho do caso (com camada de auditoria T11) ──
+  g.append('text').attr('class','caso-title').attr('x',PADX-40).attr('y',2).text(caso.nome);
+  const meta=g.append('text').attr('class','caso-meta').attr('x',PADX-40).attr('y',22);
+  meta.append('tspan').attr('fill','var(--muted)').text(caso.fase+'   ·   ');
+  meta.append('tspan').attr('fill',CLASSE_COR[caso.prov.classe]).attr('font-weight','500').text(caso.prov.classe.toUpperCase());
+  meta.append('tspan').attr('fill','rgba(244,242,237,.7)').text(`  ${caso.prov.valor} (${caso.prov.polo})   ·   `);
+  meta.append('tspan').attr('fill','var(--muted)').text('avaliado '+caso.aval.data+' ');
+  meta.append('tspan').attr('fill',TEND_COR[caso.aval.tend]).text(TEND[caso.aval.tend]);
+  if(caso.travado&&caso.travado!=='—')meta.append('tspan').attr('fill','var(--muted)').text('   ·   travado: '+caso.travado);
+
+  // ── baselines + rótulo + link do tribunal por afluente (T9) ──
+  openLanes.forEach(i=>{
+    const lane=caso.lanes[i];
+    g.append('line').attr('class','lane-base').attr('x1',PADX-26).attr('x2',X(7)).attr('y1',Y(i)).attr('y2',Y(i));
+    g.append('text').attr('class','lane-label').attr('x',PADX-26).attr('y',Y(i)-14).text(lane.label);
+    const lw=lane.label.length*5.6+PADX; // posição aproximada após o rótulo
+    g.append('text').attr('class','lane-link').attr('x',PADX-26+lane.label.length*6.0+18).attr('y',Y(i)-14)
+      .text('↗ '+lane.tribunal).on('click',e=>{e.stopPropagation();});
+  });
+
+  // ── conectores de galho (animar só o recém-aberto) ──
+  openLanes.filter(i=>i>0).forEach(i=>{
+    const lane=caso.lanes[i],p=nodeById(caso,lane.from);if(!p)return;
+    const px=X(p.n.col),py=Y(p.lane),first=lane.nodes.reduce((a,b)=>a.col<b.col?a:b),bx=X(first.col),by=Y(i);
+    const path=g.append('path').attr('class','link').attr('stroke',lane.tipo==='agravo'?'#9aa6b0':'#B59A63').attr('stroke-width',1.8).attr('opacity',.5)
+      .attr('d',`M${px},${py} C${px+70},${py} ${bx-70},${by} ${bx},${by}`);
+    if(caso._just===i){const L=path.node().getTotalLength();path.attr('stroke-dasharray',L).attr('stroke-dashoffset',L).transition().duration(720).ease(d3.easeCubicOut).attr('stroke-dashoffset',0);}
+  });
+  // ── conectores dentro da lane ──
+  openLanes.forEach(i=>{
+    const ns=[...caso.lanes[i].nodes].sort((a,b)=>a.col-b.col);
+    for(let k=0;k<ns.length-1;k++){const x1=X(ns[k].col),x2=X(ns[k+1].col),yy=Y(i);
+      g.append('path').attr('class','link').attr('stroke','rgba(181,154,99,.45)').attr('stroke-width',1.5).attr('d',`M${x1+11},${yy} C${(x1+x2)/2},${yy-5} ${(x1+x2)/2},${yy+5} ${x2-11},${yy}`);}
+  });
+  // ── nós ──
+  openLanes.forEach(i=>{caso.lanes[i].nodes.forEach(n=>drawNode(g,n,X(n.col),Y(i),caso._just===i,caso,i));});
+
+  // ── "+" para abrir afluentes fechados (T3) ──
+  const grp={};
+  caso.lanes.forEach((lane,i)=>{
+    if(i===0||caso.open.has(i)||!lane.from)return;
+    const p=nodeById(caso,lane.from);if(!p)return;grp[lane.from]=(grp[lane.from]||0);
+    const px=X(p.n.col),py=Y(p.lane),off=grp[lane.from]++;
+    const plus=g.append('g').attr('class','plus').attr('transform',`translate(${px+18+off*30},${py+26})`)
+      .on('click',e=>{e.stopPropagation();caso.open.add(i);caso._just=i;drawTree();});
+    plus.append('circle').attr('r',11);plus.append('text').attr('dy',5).text('+');
+    plus.append('title').text('Abrir: '+lane.label);
+  });
+  // ── "−" para recolher afluentes abertos ──
+  openLanes.filter(i=>i>0).forEach(i=>{
+    const first=caso.lanes[i].nodes.reduce((a,b)=>a.col<b.col?a:b);
+    const m=g.append('g').attr('class','plus').attr('transform',`translate(${X(first.col)-30},${Y(i)})`)
+      .on('click',e=>{e.stopPropagation();caso.open.delete(i);caso._just=null;drawTree();});
+    m.append('circle').attr('r',9);m.append('text').attr('dy',5).attr('font-size','13px').text('–');
+  });
+
+  caso._just=null;
+  return y0+Y(maxLane)+54;
+}
+
+function drawNode(g,n,x,y,animate,caso,laneIdx){
+  const color=AUT[n.autoria],r=NATR[n.nat]||9,isDec=(n.nat!=='peca');
+  const gn=g.append('g').attr('class','node').attr('transform',`translate(${x},${y})`).on('click',e=>{e.stopPropagation();openSoul(n,caso.lanes[laneIdx],caso);});
+  const pop=gn.append('g').attr('class','pop'+(animate?' enter':''));
+  pop.append('circle').attr('class','halo').attr('r',r+12).attr('fill',color);
+  // anel de prazo / selecionado pulsa (T5 — só nós com atenção)
+  if(n.prazo) pop.append('circle').attr('class','pulse-ring').attr('r',r+4).attr('fill','none').attr('stroke','#C06A5A').attr('stroke-width',1.6);
+  if(selectedNode===n.id) pop.append('circle').attr('class','pulse-ring').attr('r',r+5).attr('fill','none').attr('stroke',color).attr('stroke-width',1.4);
+  pop.append('circle').attr('r',r).attr('fill','#15150f').attr('stroke',color).attr('stroke-width',2.2);
+  if(isDec) pop.append('circle').attr('r',r-4).attr('fill','none').attr('stroke',color).attr('stroke-width',1.3).attr('opacity',.75); // anel duplo = decisão
+  gn.append('text').attr('class','node-label').attr('text-anchor','middle').attr('y',r+16).text(n.titulo);
+  gn.append('text').attr('class','node-date').attr('text-anchor','middle').attr('y',r+27).text(n.data);
+  if(n.prazo) gn.append('text').attr('text-anchor','middle').attr('y',-r-8).attr('fill','#C06A5A').style('font-size','11px').text('⚑');
+}
+
+const PAPEL={nos:'Nossa peça',adversario:'Peça do adversário',neutro:'Manifestação neutra (MP)',decisao:'Decisão judicial'};
+function openSoul(n,lane,caso){
+  selectedNode=n.id;drawTree();
+  const color=AUT[n.autoria];
+  document.getElementById('soulBody').innerHTML=`
+    <div class="kind" style="color:${color}">${PAPEL[n.autoria]} · ${lane.label.split('—')[0].trim()}</div>
+    <h3>${n.titulo}</h3>
+    <div class="date">${n.data} · ${lane.tribunal||''} · ${lane.cnj||''}</div>
+    <div class="rule"></div>
+    <div class="lbl">O que aconteceu</div><p>${n.resumo}</p>
+    ${n.ataca?`<div class="lbl">Decisão atacada</div><div class="atk">${n.ataca}</div>`:''}
+    ${n.prazo?`<div class="lbl">Pulso processual</div><p style="color:#C06A5A">⚑ Prazo/risco vivo neste nó — integraria com o Radar.</p>`:''}
+    <div class="lbl">Dossiê do ato</div>
+    <p style="color:var(--muted);font-size:.78rem">Resumo gerado por LLM sobre o andamento; na Fase 2, sobre a peça/decisão (PDF do Projuris).</p>
+    <a class="doc" href="#" onclick="return false">Peça central (PDF) — Fase 2</a>
+  `;
+  document.getElementById('soul').classList.add('open');
+}
+function closeSoul(){document.getElementById('soul').classList.remove('open');if(selectedNode){selectedNode=null;if(current&&!current.placeholder)drawTree();}}
+document.getElementById('soulClose').onclick=closeSoul;
+svg.on('click',closeSoul);
+document.getElementById('expand').onclick=()=>{if(current&&!current.placeholder){current.casos.forEach(c=>{c.lanes.forEach((l,i)=>{if(i>0)c.open.add(i);});c._just=null;});drawTree();}};
+document.getElementById('collapse').onclick=()=>{if(current&&!current.placeholder){current.casos.forEach(c=>{c.open.clear();c._just=null;});drawTree();}};
+document.getElementById('q').oninput=e=>renderRail(e.target.value);
+
+renderRail();selectCliente('Aurora Indústria de Bens de Consumo S.A.');
+</script>
+</body>
+</html>
